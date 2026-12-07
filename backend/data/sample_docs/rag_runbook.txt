@@ -1,0 +1,13 @@
+RAG Reliability Runbook
+
+1. Retrieval Quality Deterioration:
+Symptoms include a drop in average retrieval cosine similarity scores, lower RAGAS context precision/recall, and ungrounded answers.
+Common root causes include embedding model mismatches, corrupted index chunks, or overly aggressive chunk size changes.
+
+2. Increased API Latency:
+Symptoms include elevated p95/p99 request latency in Prometheus histograms.
+Investigate retrieval_latency_ms vs llm_latency_ms in OpenTelemetry spans to isolate vector store bottlenecks from LLM provider slowdowns.
+
+3. Abnormal Token Consumption:
+Symptoms include sudden spikes in sentinel_tokens_total for input or output tokens.
+Check prompt templates, top_k retrieval settings, and runaway chunk sizes.

@@ -1,0 +1,7 @@
+SentinelAI Architecture Overview
+
+SentinelAI is an autonomous investigation and reliability platform for production RAG applications.
+It combines Prometheus metrics, OpenTelemetry distributed tracing, LangSmith chain tracing, and structured JSON logs stored in PostgreSQL.
+Anomaly detection is performed using Scikit-learn Isolation Forest alongside statistical baselines.
+When an anomaly is detected, a LangGraph investigation agent queries real monitoring data, generates competing hypotheses, tests them against evidence, and produces a root-cause report.
+Remediation recommendations require human approval before any configuration change is applied to production, and every proposed fix is verified using RAGAS regression evaluations.
