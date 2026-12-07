@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # Prometheus
     prometheus_url: str = "http://localhost:9090"
 
+    # Background Continuous Monitoring
+    auto_monitor_enabled: bool = True
+    auto_monitor_interval_seconds: int = 60
+
     @staticmethod
     def _clean_key(value: str) -> str:
         key = value.strip()

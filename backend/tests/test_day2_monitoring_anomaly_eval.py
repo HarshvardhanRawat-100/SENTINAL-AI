@@ -142,3 +142,21 @@ def test_ragas_evaluation_and_reliability_score(day2_client: TestClient):
     assert 0.0 <= rel_data["score"] <= 100.0
     assert "formula" in rel_data
     assert len(rel_data["limitations"]) >= 1
+
+
+def test_continuous_monitoring_worker(day2_client: TestClient):
+    """Verify background worker toggle and immediate anomaly + auto-investigation pass."""
+    toggle_off = day2_client.post("/api/v1/monitoring/worker/toggle?enabled=false")
+    assert toggle_off.status_code == 200
+    assert toggle_off.json()["enabled"] is False
+
+    toggle_on = day2_client.post("/api/v1/monitoring/worker/toggle?enabled=true")
+    assert toggle_on.status_code == 200
+    assert toggle_on.json()["enabled"] is True
+
+    run_res = day2_client.post("/api/v1/monitoring/worker/run-now")
+    assert run_res.status_code == 200
+    data = run_res.json()
+    assert data["checked"] == 12
+    assert data["new_anomalies"] >= 2
+    assert data["investigations_triggered"] >= 2

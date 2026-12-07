@@ -21,9 +21,11 @@ import {
   HypothesisItem,
   IncidentItem,
   MonitoringSummary,
+  RagQueryResult,
   ReliabilityData,
   RemediationItem,
   TimeseriesPoint,
+  WorkerStatus,
   api,
 } from "@/lib/api";
 
@@ -71,6 +73,15 @@ export default function DashboardPage() {
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
   const [remediations, setRemediations] = useState<RemediationItem[]>([]);
+  const [lsProject, setLsProject] = useState("SentinelAI");
+  const [lsKey, setLsKey] = useState("");
+  const [lsStatus, setLsStatus] = useState<string | null>(null);
+  const [worker, setWorker] = useState<WorkerStatus | null>(null);
+  const [docName, setDocName] = useState("custom_doc.txt");
+  const [docContent, setDocContent] = useState("");
+  const [ingestMsg, setIngestMsg] = useState<string | null>(null);
+  const [ragQuery, setRagQuery] = useState("");
+  const [ragResult, setRagResult] = useState<RagQueryResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +89,7 @@ export default function DashboardPage() {
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [s, ts, rel, anom, cmp, ev, inc, rems] = await Promise.all([
+      const [s, ts, rel, anom, cmp, ev, inc, rems, wk] = await Promise.all([
         api.getSummary(),
         api.getTimeseries(),
         api.getReliability(),
@@ -87,6 +98,7 @@ export default function DashboardPage() {
         api.getEvaluationHistory(),
         api.getInvestigations(),
         api.getRemediations(),
+        api.getWorkerStatus(),
       ]);
       setSummary(s);
       setSeries(ts);
@@ -96,6 +108,7 @@ export default function DashboardPage() {
       setEvals(ev);
       setIncidents(inc);
       setRemediations(rems);
+      setWorker(wk);
       if (inc.length > 0) {
         setSelectedIncident((prev) => prev || inc[0]);
       }
@@ -120,6 +133,7 @@ export default function DashboardPage() {
     }
   };
 
+
   const handleTrainBaseline = async () => {
     setBusyAction("train");
     try {
@@ -130,6 +144,7 @@ export default function DashboardPage() {
     }
   };
 
+
   const handleRunEval = async () => {
     setBusyAction("eval");
     try {
@@ -139,6 +154,7 @@ export default function DashboardPage() {
       setBusyAction(null);
     }
   };
+
 
   const handleInvestigate = async () => {
     setBusyAction("investigate");
@@ -151,6 +167,7 @@ export default function DashboardPage() {
     }
   };
 
+
   const handleProposeRemediation = async (incidentId: string) => {
     setBusyAction(`propose-${incidentId}`);
     try {
@@ -160,6 +177,7 @@ export default function DashboardPage() {
       setBusyAction(null);
     }
   };
+
 
   const handleVerifyRemediation = async (remediationId: string) => {
     setBusyAction(`verify-${remediationId}`);
@@ -171,6 +189,7 @@ export default function DashboardPage() {
     }
   };
 
+
   const handleApproveRemediation = async (remediationId: string) => {
     setBusyAction(`approve-${remediationId}`);
     try {
@@ -180,6 +199,7 @@ export default function DashboardPage() {
       setBusyAction(null);
     }
   };
+
 
   const handleRejectRemediation = async (remediationId: string) => {
     setBusyAction(`reject-${remediationId}`);
@@ -191,6 +211,7 @@ export default function DashboardPage() {
     }
   };
 
+
   const handleRunSimulation = async (scenario: string) => {
     setBusyAction(`sim-${scenario}`);
     try {
@@ -200,6 +221,68 @@ export default function DashboardPage() {
       setBusyAction(null);
     }
   };
+
+
+  const handleSyncLangSmith = async () => {
+    if (!lsProject.trim()) return;
+    setBusyAction("sync-ls");
+    setLsStatus(null);
+    setError(null);
+    try {
+      const res = await api.syncLangSmith(lsProject.trim(), lsKey.trim() || undefined);
+      setLsStatus(
+        `Synced ${res.ingested} new runs from "${res.project_name}" (${res.skipped_duplicates} duplicates skipped).`
+      );
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "LangSmith sync failed");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleToggleWorker = async () => {
+    if (!worker) return;
+    setBusyAction("toggle-worker");
+    try {
+      const updated = await api.toggleWorker(!worker.enabled);
+      setWorker(updated);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleIngestDoc = async () => {
+    if (!docName.trim() || !docContent.trim()) return;
+    setBusyAction("ingest");
+    setIngestMsg(null);
+    setError(null);
+    try {
+      const res = await api.ingestDocument(docName.trim(), docContent.trim());
+      setIngestMsg(`Indexed "${res.source_name}" (${res.chunk_count} chunks).`);
+      setDocContent("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ingest failed");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleQueryRag = async () => {
+    if (!ragQuery.trim()) return;
+    setBusyAction("query");
+    setError(null);
+    try {
+      const res = await api.queryRag(ragQuery.trim(), 4);
+      setRagResult(res);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Query failed");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
 
   const latestEval = evals[0];
 
@@ -214,6 +297,20 @@ export default function DashboardPage() {
             <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
               Monitoring · Anomaly Detection · RAGAS
             </span>
+            {worker && (
+              <button
+                onClick={handleToggleWorker}
+                disabled={busyAction !== null}
+                className={`text-xs px-2.5 py-0.5 rounded-full border ${
+                  worker.enabled
+                    ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
+                    : "bg-slate-800 text-slate-400 border-slate-700"
+                }`}
+                title="Toggle continuous background anomaly monitoring"
+              >
+                Auto-Monitor: {worker.enabled ? "ON" : "OFF"} ({worker.alerts_triggered} alerts)
+              </button>
+            )}
           </div>
           <p className="text-sm text-slate-400 mt-1">
             Prometheus-backed telemetry, Scikit-learn Isolation Forest, and RAGAS quality evaluation.
@@ -770,6 +867,108 @@ export default function DashboardPage() {
               </div>
             </button>
           ))}
+        </div>
+      </section>
+
+      {/* External LangSmith Import */}
+      <section className="rounded-xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">
+        <div>
+          <h2 className="text-base font-semibold text-white">Sync Traces from LangSmith</h2>
+          <p className="text-xs text-slate-400">
+            Pull existing root RAG runs from any LangSmith project into SentinelAI (uses backend LANGCHAIN_API_KEY if key field is left blank).
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={lsProject}
+            onChange={(e) => setLsProject(e.target.value)}
+            placeholder="LangSmith Project Name"
+            className="flex-1 rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500"
+          />
+          <input
+            type="password"
+            value={lsKey}
+            onChange={(e) => setLsKey(e.target.value)}
+            placeholder="Optional LangSmith API Key (lsv2_...)"
+            className="flex-1 rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500"
+          />
+          <button
+            onClick={handleSyncLangSmith}
+            disabled={busyAction !== null}
+            className="px-4 py-2 rounded-lg text-xs font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 disabled:opacity-50"
+          >
+            {busyAction === "sync-ls" ? "Syncing..." : "Sync LangSmith"}
+          </button>
+        </div>
+        {lsStatus && <p className="text-xs text-emerald-400">{lsStatus}</p>}
+      </section>
+
+      {/* RAG Playground: Ingest & Query */}
+      <section className="rounded-xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-white">RAG Playground (Ingest &amp; Query)</h2>
+          <p className="text-xs text-slate-400">
+            Upload your own documents into Chroma and test live RAG queries directly from the dashboard.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-lg bg-slate-950/60 border border-slate-800 p-4 space-y-2.5">
+            <div className="text-xs font-semibold text-slate-300">1. Ingest Document</div>
+            <input
+              type="text"
+              value={docName}
+              onChange={(e) => setDocName(e.target.value)}
+              placeholder="Document name (e.g. policy.txt)"
+              className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-slate-200"
+            />
+            <textarea
+              value={docContent}
+              onChange={(e) => setDocContent(e.target.value)}
+              rows={4}
+              placeholder="Paste document text here..."
+              className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-slate-200"
+            />
+            <button
+              onClick={handleIngestDoc}
+              disabled={busyAction !== null}
+              className="px-3.5 py-2 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 disabled:opacity-50"
+            >
+              {busyAction === "ingest" ? "Ingesting..." : "Ingest Document"}
+            </button>
+            {ingestMsg && <p className="text-xs text-emerald-400">{ingestMsg}</p>}
+          </div>
+
+          <div className="rounded-lg bg-slate-950/60 border border-slate-800 p-4 space-y-2.5">
+            <div className="text-xs font-semibold text-slate-300">2. Ask SentinelAI RAG</div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={ragQuery}
+                onChange={(e) => setRagQuery(e.target.value)}
+                placeholder="Ask a question about your ingested documents..."
+                className="flex-1 rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-slate-200"
+              />
+              <button
+                onClick={handleQueryRag}
+                disabled={busyAction !== null}
+                className="px-3.5 py-2 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 disabled:opacity-50"
+              >
+                {busyAction === "query" ? "Querying..." : "Ask RAG"}
+              </button>
+            </div>
+            {ragResult && (
+              <div className="rounded bg-slate-900 border border-slate-800 p-3 text-xs space-y-2">
+                <div className="text-slate-200 whitespace-pre-wrap">{ragResult.answer}</div>
+                <div className="text-[11px] text-slate-400">
+                  Latency: {ragResult.metrics.total_latency_ms}ms · Tokens:{" "}
+                  {ragResult.metrics.input_tokens + ragResult.metrics.output_tokens} · Avg Score:{" "}
+                  {ragResult.metrics.avg_retrieval_score}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </section>
     </main>

@@ -142,6 +142,29 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
+export interface WorkerStatus {
+  enabled: boolean;
+  interval_seconds: number;
+  runs_completed: number;
+  alerts_triggered: number;
+  last_run_at: string | null;
+}
+
+export interface RagQueryResult {
+  request_id: string;
+  trace_id: string | null;
+  answer: string;
+  retrieved_docs: { doc_id: string; score: number; content: string }[];
+  metrics: {
+    total_latency_ms: number;
+    retrieval_latency_ms: number;
+    llm_latency_ms: number;
+    input_tokens: number;
+    output_tokens: number;
+    avg_retrieval_score: number;
+  };
+}
+
 export const api = {
   getSummary: () => fetchJson<MonitoringSummary>("/api/v1/monitoring/summary"),
   getTimeseries: () => fetchJson<TimeseriesPoint[]>("/api/v1/monitoring/timeseries?limit=40"),
@@ -189,5 +212,32 @@ export const api = {
   runSimulation: (scenario: string) =>
     fetchJson<{ scenario: string; anomaly_detected: boolean }>(`/api/v1/simulations/${scenario}`, {
       method: "POST",
+    }),
+  syncLangSmith: (projectName: string, apiKey?: string) =>
+    fetchJson<{ project_name: string; fetched: number; ingested: number; skipped_duplicates: number }>(
+      "/api/v1/telemetry/sync-langsmith",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          project_name: projectName,
+          api_key: apiKey || null,
+          limit: 25,
+        }),
+      }
+    ),
+  getWorkerStatus: () => fetchJson<WorkerStatus>("/api/v1/monitoring/worker-status"),
+  toggleWorker: (enabled: boolean) =>
+    fetchJson<WorkerStatus>(`/api/v1/monitoring/worker/toggle?enabled=${enabled}`, {
+      method: "POST",
+    }),
+  ingestDocument: (sourceName: string, content: string) =>
+    fetchJson<{ source_name: string; chunk_count: number }>("/api/v1/ingest", {
+      method: "POST",
+      body: JSON.stringify({ source_name: sourceName, content }),
+    }),
+  queryRag: (query: string, topK = 4) =>
+    fetchJson<RagQueryResult>("/api/v1/query", {
+      method: "POST",
+      body: JSON.stringify({ query, top_k: topK }),
     }),
 };

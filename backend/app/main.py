@@ -15,6 +15,7 @@ from app.api.routes_simulations import router as simulations_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger, request_id_ctx
 from app.db.session import check_db_health, init_db
+from app.monitoring_worker import get_monitoring_worker
 from app.observability.langsmith_client import configure_langsmith
 from app.observability.metrics import render_metrics
 from app.observability.tracing import init_tracing
@@ -38,8 +39,11 @@ async def lifespan(_: FastAPI):
     )
     configure_langsmith()
     init_db()
+    worker = get_monitoring_worker()
+    worker.start()
     logger.info("SentinelAI backend started", extra={"extra_fields": {"env": settings.app_env}})
     yield
+    await worker.stop()
     logger.info("SentinelAI backend shutting down")
 
 

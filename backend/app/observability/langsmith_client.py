@@ -93,6 +93,41 @@ def _extract_text(payload: Any) -> str | None:
     return str(payload)[:1000]
 
 
+def _extract_retriever_details(child_runs: list[Any]) -> tuple[float, list[str], list[float]]:
+    """Extract retrieval latency, doc IDs, and similarity scores from LangSmith retriever spans."""
+    ret_ms = 0.0
+    doc_ids: list[str] = []
+    scores: list[float] = []
+
+    for child in child_runs:
+        if getattr(child, "run_type", None) != "retriever":
+            continue
+        if getattr(child, "start_time", None) and getattr(child, "end_time", None):
+            ret_ms += max(0.0, (child.end_time - child.start_time).total_seconds() * 1000.0)
+        outputs = getattr(child, "outputs", None) or {}
+        docs = outputs.get("documents", []) if isinstance(outputs, dict) else []
+        for idx, doc in enumerate(docs):
+            if isinstance(doc, dict):
+                meta = doc.get("metadata") or {}
+                doc_id = str(doc.get("id") or meta.get("id") or meta.get("source") or f"doc_{idx}")
+                doc_ids.append(doc_id)
+                score = doc.get("score") if doc.get("score") is not None else meta.get("score")
+                if score is not None:
+                    scores.append(round(float(score), 4))
+    return round(ret_ms, 2), doc_ids, scores
+
+
+def _extract_llm_latency(child_runs: list[Any]) -> float:
+    """Sum LLM child span latencies in milliseconds."""
+    llm_ms = 0.0
+    for child in child_runs:
+        if getattr(child, "run_type", None) != "llm":
+            continue
+        if getattr(child, "start_time", None) and getattr(child, "end_time", None):
+            llm_ms += max(0.0, (child.end_time - child.start_time).total_seconds() * 1000.0)
+    return round(llm_ms, 2)
+
+
 def sync_runs_from_langsmith(
     *,
     db: Session,
@@ -102,7 +137,7 @@ def sync_runs_from_langsmith(
     limit: int = 25,
     client: Any = None,
 ) -> dict[str, Any]:
-    """Pull recent root runs from a LangSmith project into RequestTelemetry & Prometheus."""
+    """Pull recent root runs + child retriever/LLM spans from LangSmith into SentinelAI."""
     settings = get_settings()
     effective_key = (api_key or settings.langchain_api_key).strip()
     effective_endpoint = (endpoint or settings.langchain_endpoint).strip()
@@ -129,6 +164,21 @@ def sync_runs_from_langsmith(
         if getattr(run, "start_time", None) and getattr(run, "end_time", None):
             total_ms = max(0.0, round((run.end_time - run.start_time).total_seconds() * 1000.0, 2))
 
+        trace_id = str(getattr(run, "trace_id", "") or run.id)
+        child_runs: list[Any] = []
+        try:
+            child_runs = list(
+                client.list_runs(project_name=project_name, trace_id=trace_id, is_root=False, limit=25)
+            )
+        except Exception:
+            child_runs = []
+
+        ret_ms, doc_ids, scores = _extract_retriever_details(child_runs)
+        llm_ms = _extract_llm_latency(child_runs)
+        if llm_ms == 0.0 and total_ms > 0.0:
+            llm_ms = round(max(0.0, total_ms - ret_ms), 2)
+        avg_score = round(sum(scores) / len(scores), 4) if scores else 0.0
+
         in_tokens = int(getattr(run, "prompt_tokens", 0) or 0)
         out_tokens = int(getattr(run, "completion_tokens", 0) or 0)
         err = getattr(run, "error", None)
@@ -145,7 +195,7 @@ def sync_runs_from_langsmith(
         db.add(
             RequestTelemetry(
                 request_id=req_id,
-                trace_id=str(getattr(run, "trace_id", "") or run.id),
+                trace_id=trace_id,
                 endpoint=endpoint_label,
                 query_text=_extract_text(getattr(run, "inputs", None)),
                 response_text=_extract_text(getattr(run, "outputs", None)),
@@ -153,14 +203,14 @@ def sync_runs_from_langsmith(
                 error_type="LangSmithRunError" if err else None,
                 error_message=str(err) if err else None,
                 total_latency_ms=total_ms,
-                retrieval_latency_ms=0.0,
-                llm_latency_ms=total_ms,
+                retrieval_latency_ms=ret_ms,
+                llm_latency_ms=llm_ms,
                 input_tokens=in_tokens,
                 output_tokens=out_tokens,
                 total_tokens=in_tokens + out_tokens,
-                retrieved_doc_ids=[],
-                retrieval_scores=[],
-                avg_retrieval_score=0.0,
+                retrieved_doc_ids=doc_ids,
+                retrieval_scores=scores,
+                avg_retrieval_score=avg_score,
                 llm_model="langsmith-sync",
                 embedding_model="langsmith-sync",
             )

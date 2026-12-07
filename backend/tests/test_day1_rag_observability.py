@@ -169,3 +169,86 @@ def test_external_telemetry_ingest(test_client: TestClient):
 
     recent = test_client.get("/api/v1/telemetry/recent")
     assert any(r["request_id"] == "ext-rag-001" for r in recent.json())
+
+
+def test_langsmith_sync_importer(tmp_path: Path):
+    """Verify LangSmith run sync extracts latency, tokens, errors, and deduplicates."""
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.db.models import Base
+    from app.observability.langsmith_client import sync_runs_from_langsmith
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'ls_sync.db'}")
+    Base.metadata.create_all(bind=engine)
+    db = sessionmaker(bind=engine)()
+
+    now = datetime.now(timezone.utc)
+    fake_runs = [
+        SimpleNamespace(
+            id="run-111",
+            trace_id="trace-111",
+            inputs={"question": "What is SentinelAI?"},
+            outputs={"answer": "An AI reliability platform."},
+            start_time=now,
+            end_time=now + timedelta(milliseconds=450),
+            prompt_tokens=120,
+            completion_tokens=40,
+            error=None,
+        ),
+        SimpleNamespace(
+            id="run-222",
+            trace_id="trace-222",
+            inputs={"question": "Failing query"},
+            outputs=None,
+            start_time=now,
+            end_time=now + timedelta(milliseconds=1200),
+            prompt_tokens=80,
+            completion_tokens=0,
+            error="TimeoutError",
+        ),
+    ]
+
+    class FakeLSClient:
+        def list_runs(self, is_root=True, trace_id=None, **_kwargs):
+            if is_root:
+                return fake_runs
+            if trace_id == "trace-111":
+                return [
+                    SimpleNamespace(
+                        run_type="retriever",
+                        start_time=now,
+                        end_time=now + timedelta(milliseconds=65),
+                        outputs={
+                            "documents": [
+                                {"id": "doc::0", "score": 0.91},
+                                {"id": "doc::1", "score": 0.85},
+                            ]
+                        },
+                    ),
+                    SimpleNamespace(
+                        run_type="llm",
+                        start_time=now + timedelta(milliseconds=65),
+                        end_time=now + timedelta(milliseconds=430),
+                        outputs={},
+                    ),
+                ]
+            return []
+
+    first = sync_runs_from_langsmith(db=db, project_name="demo", client=FakeLSClient())
+    assert first["ingested"] == 2
+    assert first["skipped_duplicates"] == 0
+
+    from app.db.models import RequestTelemetry
+    synced_row = db.query(RequestTelemetry).filter_by(request_id="ls-run-111").first()
+    assert synced_row is not None
+    assert synced_row.retrieval_latency_ms == 65.0
+    assert synced_row.llm_latency_ms == 365.0
+    assert synced_row.avg_retrieval_score == 0.88
+    assert synced_row.retrieved_doc_ids == ["doc::0", "doc::1"]
+
+    second = sync_runs_from_langsmith(db=db, project_name="demo", client=FakeLSClient())
+    assert second["ingested"] == 0
+    assert second["skipped_duplicates"] == 2
+    db.close()

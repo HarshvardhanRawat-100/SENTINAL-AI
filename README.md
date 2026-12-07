@@ -89,7 +89,7 @@ OTEL_EXPORT_TO_LANGSMITH=false DATABASE_URL=sqlite:////tmp/sentinel_test.db ./.v
 
 ## Core API Endpoints
 
-- **RAG & Telemetry:** `POST /api/v1/ingest`, `POST /api/v1/query`, `POST /api/v1/telemetry/ingest` (for external RAG apps), `GET /api/v1/telemetry/recent`, `GET /api/v1/traces/recent`, `GET /metrics`, `GET /health`
+- **RAG & Telemetry:** `POST /api/v1/ingest`, `POST /api/v1/query`, `POST /api/v1/telemetry/ingest` (for external RAG apps), `POST /api/v1/telemetry/sync-langsmith` (pull existing LangSmith runs), `GET /api/v1/telemetry/recent`, `GET /api/v1/traces/recent`, `GET /metrics`, `GET /health`
 - **Monitoring & Evaluation:** `GET /api/v1/monitoring/summary`, `GET /api/v1/monitoring/timeseries`, `GET /api/v1/monitoring/reliability`, `POST /api/v1/evaluations/run`, `GET /api/v1/evaluations/history`
 - **Anomaly Detection:** `POST /api/v1/anomalies/train`, `POST /api/v1/anomalies/detect`, `GET /api/v1/anomalies/compare`, `GET /api/v1/anomalies/recent`, `GET /api/v1/anomalies/model-status`
 - **Investigation & Remediation:** `POST /api/v1/investigations/trigger`, `GET /api/v1/investigations`, `POST /api/v1/deployments`, `POST /api/v1/remediations/propose`, `POST /api/v1/remediations/{id}/verify`, `POST /api/v1/remediations/{id}/approve`, `POST /api/v1/pipeline/incident-workflow`

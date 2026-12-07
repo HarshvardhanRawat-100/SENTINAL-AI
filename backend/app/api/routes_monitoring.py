@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.models import EvaluationResult, ReliabilitySnapshot, RequestTelemetry
 from app.db.session import get_db
 from app.evaluation.reliability import compute_reliability_score
+from app.monitoring_worker import get_monitoring_worker
 from app.observability.prometheus_client import get_prometheus_health
 
 router = APIRouter(prefix="/api/v1/monitoring", tags=["monitoring"])
@@ -133,3 +134,25 @@ def reliability_score(window: int = 100, persist: bool = False, db: Session = De
         "limitations": report.limitations,
         "components": report.components,
     }
+
+
+@router.get("/worker-status")
+def worker_status():
+    """Return continuous background monitoring worker status & recent auto-alerts."""
+    return get_monitoring_worker().status()
+
+
+@router.post("/worker/toggle")
+def toggle_worker(enabled: bool):
+    """Enable or pause continuous background monitoring."""
+    worker = get_monitoring_worker()
+    worker.enabled = enabled
+    return worker.status()
+
+
+@router.post("/worker/run-now")
+def run_worker_now(db: Session = Depends(get_db)):
+    """Trigger one continuous monitoring pass immediately."""
+    worker = get_monitoring_worker()
+    result = worker.run_once(db)
+    return {**result, "worker": worker.status()}
