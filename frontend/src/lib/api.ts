@@ -104,6 +104,29 @@ export interface IncidentItem {
   created_at: string | null;
 }
 
+export interface RegressionSummary {
+  run_id: string;
+  baseline_metrics: Record<string, number>;
+  proposed_fix_metrics: Record<string, number>;
+  comparison: Record<string, string | number>;
+  passed: boolean;
+}
+
+export interface RemediationItem {
+  remediation_id: string;
+  incident_id: string;
+  title: string;
+  rationale: string;
+  affected_components: string[];
+  suggested_config_changes: Record<string, unknown>;
+  verification_status: string;
+  approval_status: string;
+  approved_by: string | null;
+  approval_note: string | null;
+  latest_regression?: RegressionSummary | null;
+  created_at: string | null;
+}
+
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -142,5 +165,25 @@ export const api = {
     fetchJson<IncidentItem>("/api/v1/investigations/trigger", {
       method: "POST",
       body: JSON.stringify({ force: false, use_llm: true }),
+    }),
+  getRemediations: () => fetchJson<RemediationItem[]>("/api/v1/remediations?limit=15"),
+  proposeRemediation: (incidentId: string) =>
+    fetchJson<RemediationItem>("/api/v1/remediations/propose", {
+      method: "POST",
+      body: JSON.stringify({ incident_id: incidentId, use_llm: true }),
+    }),
+  verifyRemediation: (remediationId: string) =>
+    fetchJson<RegressionSummary>(`/api/v1/remediations/${remediationId}/verify`, {
+      method: "POST",
+    }),
+  approveRemediation: (remediationId: string, approvedBy = "reliability-engineer") =>
+    fetchJson<{ approval_status: string }>(`/api/v1/remediations/${remediationId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ approved_by: approvedBy, approval_note: "Verified via regression suite" }),
+    }),
+  rejectRemediation: (remediationId: string, approvedBy = "reliability-engineer") =>
+    fetchJson<{ approval_status: string }>(`/api/v1/remediations/${remediationId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ approved_by: approvedBy, approval_note: "Rejected in dashboard" }),
     }),
 };

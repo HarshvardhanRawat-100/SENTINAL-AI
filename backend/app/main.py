@@ -10,6 +10,7 @@ from app.api.routes_evaluations import router as evaluations_router
 from app.api.routes_investigations import router as investigations_router
 from app.api.routes_monitoring import router as monitoring_router
 from app.api.routes_rag import router as rag_router
+from app.api.routes_remediations import router as remediations_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger, request_id_ctx
 from app.db.session import check_db_health, init_db
@@ -77,6 +78,7 @@ app.include_router(monitoring_router)
 app.include_router(anomalies_router)
 app.include_router(evaluations_router)
 app.include_router(investigations_router)
+app.include_router(remediations_router)
 
 
 @app.get("/health")

@@ -9,8 +9,10 @@ import {
   Gauge,
   RefreshCw,
   SearchCode,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Wrench,
 } from "lucide-react";
 import {
   AnomalyRecordItem,
@@ -20,6 +22,7 @@ import {
   IncidentItem,
   MonitoringSummary,
   ReliabilityData,
+  RemediationItem,
   TimeseriesPoint,
   api,
 } from "@/lib/api";
@@ -67,6 +70,7 @@ export default function DashboardPage() {
   const [evals, setEvals] = useState<EvaluationHistoryItem[]>([]);
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
+  const [remediations, setRemediations] = useState<RemediationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +78,7 @@ export default function DashboardPage() {
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [s, ts, rel, anom, cmp, ev, inc] = await Promise.all([
+      const [s, ts, rel, anom, cmp, ev, inc, rems] = await Promise.all([
         api.getSummary(),
         api.getTimeseries(),
         api.getReliability(),
@@ -82,6 +86,7 @@ export default function DashboardPage() {
         api.compareAnomalies(),
         api.getEvaluationHistory(),
         api.getInvestigations(),
+        api.getRemediations(),
       ]);
       setSummary(s);
       setSeries(ts);
@@ -90,6 +95,7 @@ export default function DashboardPage() {
       setComparison(cmp);
       setEvals(ev);
       setIncidents(inc);
+      setRemediations(rems);
       if (inc.length > 0) {
         setSelectedIncident((prev) => prev || inc[0]);
       }
@@ -139,6 +145,46 @@ export default function DashboardPage() {
     try {
       const inc = await api.triggerInvestigation();
       setSelectedIncident(inc);
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleProposeRemediation = async (incidentId: string) => {
+    setBusyAction(`propose-${incidentId}`);
+    try {
+      await api.proposeRemediation(incidentId);
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleVerifyRemediation = async (remediationId: string) => {
+    setBusyAction(`verify-${remediationId}`);
+    try {
+      await api.verifyRemediation(remediationId);
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleApproveRemediation = async (remediationId: string) => {
+    setBusyAction(`approve-${remediationId}`);
+    try {
+      await api.approveRemediation(remediationId);
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRejectRemediation = async (remediationId: string) => {
+    setBusyAction(`reject-${remediationId}`);
+    try {
+      await api.rejectRemediation(remediationId);
       await loadAll();
     } finally {
       setBusyAction(null);
@@ -513,6 +559,19 @@ export default function DashboardPage() {
                 <p className="text-[11px] text-slate-500 pt-1">
                   {selectedIncident.root_cause_report.correlation_vs_causation_note}
                 </p>
+
+                <div className="pt-2">
+                  <button
+                    onClick={() => handleProposeRemediation(selectedIncident.incident_id)}
+                    disabled={busyAction !== null}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 disabled:opacity-50"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    {busyAction === `propose-${selectedIncident.incident_id}`
+                      ? "Proposing..."
+                      : "Propose Remediation"}
+                  </button>
+                </div>
               </>
             ) : (
               <div className="text-xs text-slate-500">
@@ -521,6 +580,155 @@ export default function DashboardPage() {
             )}
           </div>
         </div>
+      </section>
+
+      {/* Remediation & Regression Verification Panel */}
+      <section className="rounded-xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-white">
+              Remediation Recommendations & Regression Verification
+            </h2>
+            <p className="text-xs text-slate-400">
+              Baseline → Proposed Fix → Test Execution → Evaluation → Comparison (Human approval required before production).
+            </p>
+          </div>
+          <span className="text-xs text-slate-400">
+            Plans: <strong className="text-slate-200">{remediations.length}</strong>
+          </span>
+        </div>
+
+        {remediations.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            No remediation plans yet. Select an incident above and click &quot;Propose Remediation&quot;.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {remediations.slice(0, 6).map((rem) => (
+              <div
+                key={rem.remediation_id}
+                className="rounded-lg bg-slate-950/60 border border-slate-800 p-4 space-y-3 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-slate-400">
+                      {rem.remediation_id} · {rem.incident_id}
+                    </div>
+                    <div className="text-sm font-semibold text-white mt-0.5">{rem.title}</div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <span
+                      className={`uppercase text-[10px] px-2 py-0.5 rounded font-semibold ${
+                        rem.verification_status === "verified"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : rem.verification_status === "failed"
+                          ? "bg-rose-500/20 text-rose-300"
+                          : "bg-slate-700 text-slate-300"
+                      }`}
+                    >
+                      {rem.verification_status}
+                    </span>
+                    <span
+                      className={`uppercase text-[10px] px-2 py-0.5 rounded font-semibold ${
+                        rem.approval_status === "approved"
+                          ? "bg-sky-500/20 text-sky-300"
+                          : rem.approval_status === "rejected"
+                          ? "bg-rose-500/20 text-rose-300"
+                          : "bg-amber-500/20 text-amber-300"
+                      }`}
+                    >
+                      {rem.approval_status}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-slate-400">{rem.rationale}</p>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {rem.affected_components.map((comp) => (
+                    <span
+                      key={comp}
+                      className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px]"
+                    >
+                      {comp}
+                    </span>
+                  ))}
+                </div>
+
+                <pre className="rounded bg-slate-900 border border-slate-800 p-2 text-[11px] text-slate-300 overflow-x-auto">
+                  {JSON.stringify(rem.suggested_config_changes, null, 2)}
+                </pre>
+
+                {rem.latest_regression && (
+                  <div className="rounded bg-slate-900/80 border border-slate-800 p-2.5 space-y-1">
+                    <div className="flex items-center justify-between font-semibold">
+                      <span className="text-slate-300">Regression Comparison</span>
+                      <span
+                        className={
+                          rem.latest_regression.passed ? "text-emerald-400" : "text-rose-400"
+                        }
+                      >
+                        {String(rem.latest_regression.comparison.verdict || "")}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 pt-1">
+                      <div>
+                        Faithfulness Δ:{" "}
+                        <span className="text-slate-200">
+                          {rem.latest_regression.comparison.faithfulness_delta}
+                        </span>
+                      </div>
+                      <div>
+                        Latency Δ:{" "}
+                        <span className="text-slate-200">
+                          {rem.latest_regression.comparison.latency_delta_ms} ms
+                        </span>
+                      </div>
+                      <div>
+                        Working Pass:{" "}
+                        <span className="text-slate-200">
+                          {Number(rem.latest_regression.comparison.working_queries_pass_rate) * 100}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    onClick={() => handleVerifyRemediation(rem.remediation_id)}
+                    disabled={busyAction !== null}
+                    className="px-3 py-1.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 disabled:opacity-50"
+                  >
+                    {busyAction === `verify-${rem.remediation_id}`
+                      ? "Verifying..."
+                      : "Run Regression Verification"}
+                  </button>
+                  {rem.approval_status === "pending_approval" && (
+                    <>
+                      <button
+                        onClick={() => handleApproveRemediation(rem.remediation_id)}
+                        disabled={busyAction !== null || rem.verification_status !== "verified"}
+                        title="Requires passed regression verification"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 disabled:opacity-40"
+                      >
+                        <ShieldAlert className="w-3 h-3" />
+                        Approve Fix
+                      </button>
+                      <button
+                        onClick={() => handleRejectRemediation(rem.remediation_id)}
+                        disabled={busyAction !== null}
+                        className="px-3 py-1.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 disabled:opacity-50"
+                      >
+                        Reject
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </main>
   );

@@ -178,3 +178,47 @@ class InvestigationHypothesis(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+class RemediationPlan(Base):
+    """Stores proposed corrective actions, config diffs, and human approval state."""
+
+    __tablename__ = "remediation_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    remediation_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    incident_id: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(256))
+    rationale: Mapped[str] = mapped_column(Text)
+    affected_components: Mapped[list[str]] = mapped_column(JSON, default=list)
+    suggested_config_changes: Mapped[dict] = mapped_column(JSON, default=dict)
+    verification_status: Mapped[str] = mapped_column(String(32), default="unverified")  # unverified | verified | failed
+    approval_status: Mapped[str] = mapped_column(String(32), default="pending_approval", index=True)  # pending_approval | approved | rejected
+    approved_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    approval_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+
+
+class RegressionRun(Base):
+    """Stores Baseline vs Proposed Fix regression test results."""
+
+    __tablename__ = "regression_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    remediation_id: Mapped[str] = mapped_column(String(64), index=True)
+    incident_id: Mapped[str] = mapped_column(String(64), index=True)
+    test_cases: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    baseline_metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    proposed_fix_metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    comparison: Mapped[dict] = mapped_column(JSON, default=dict)
+    passed: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
