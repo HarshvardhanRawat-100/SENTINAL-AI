@@ -140,3 +140,32 @@ def test_separate_gemini_api_keys():
     )
     assert split.effective_embedding_api_key == "embed-key"
     assert split.effective_llm_api_key == "llm-key"
+
+
+def test_external_telemetry_ingest(test_client: TestClient):
+    """Verify external RAG apps can push telemetry via POST /api/v1/telemetry/ingest."""
+    res = test_client.post(
+        "/api/v1/telemetry/ingest",
+        json={
+            "request_id": "ext-rag-001",
+            "query_text": "What is our SLA?",
+            "response_text": "99.9% uptime.",
+            "status": "success",
+            "total_latency_ms": 420.0,
+            "retrieval_latency_ms": 45.0,
+            "llm_latency_ms": 360.0,
+            "input_tokens": 210,
+            "output_tokens": 55,
+            "retrieved_doc_ids": ["sla::0", "sla::1"],
+            "retrieval_scores": [0.88, 0.82],
+            "llm_model": "external-gemini",
+            "embedding_model": "external-embed",
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["request_id"] == "ext-rag-001"
+    assert data["avg_retrieval_score"] == 0.85
+
+    recent = test_client.get("/api/v1/telemetry/recent")
+    assert any(r["request_id"] == "ext-rag-001" for r in recent.json())

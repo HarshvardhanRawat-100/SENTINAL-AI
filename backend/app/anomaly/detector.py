@@ -68,7 +68,7 @@ def generate_synthetic_healthy_baseline(n: int = 80, seed: int = 42) -> np.ndarr
 def train_and_save_isolation_forest(
     rows: list[RequestTelemetry] | None = None,
     model_path: Path = DEFAULT_MODEL_PATH,
-    contamination: float = 0.05,
+    contamination: float = 0.15,
 ) -> dict[str, Any]:
     """Train StandardScaler + IsolationForest on healthy telemetry (or synthetic baseline) and persist."""
     healthy_rows = [r for r in (rows or []) if r.status == "success"]

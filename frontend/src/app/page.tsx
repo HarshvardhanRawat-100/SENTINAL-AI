@@ -191,6 +191,16 @@ export default function DashboardPage() {
     }
   };
 
+  const handleRunSimulation = async (scenario: string) => {
+    setBusyAction(`sim-${scenario}`);
+    try {
+      await api.runSimulation(scenario);
+      await loadAll();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const latestEval = evals[0];
 
   return (
@@ -729,6 +739,38 @@ export default function DashboardPage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Failure Simulation Controls */}
+      <section className="rounded-xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">
+        <div>
+          <h2 className="text-base font-semibold text-white">
+            Reproducible Incident Simulations
+          </h2>
+          <p className="text-xs text-slate-400">
+            Inject a failure, capture telemetry, detect with Isolation Forest, investigate with LangGraph, propose remediation, and run regression verification.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            ["retrieval_degradation", "Retrieval Quality Drop"],
+            ["api_latency_spike", "API Latency Spike"],
+            ["token_consumption_spike", "Token Usage Spike"],
+            ["tool_execution_failure", "Tool Execution Failure"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => handleRunSimulation(key)}
+              disabled={busyAction !== null}
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-left text-xs hover:bg-rose-500/20 disabled:opacity-50 transition-colors"
+            >
+              <div className="font-semibold text-rose-200">{label}</div>
+              <div className="font-mono text-[11px] text-rose-300/70 mt-0.5">
+                {busyAction === `sim-${key}` ? "Running simulation..." : key}
+              </div>
+            </button>
+          ))}
+        </div>
       </section>
     </main>
   );

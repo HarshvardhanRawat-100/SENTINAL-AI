@@ -186,4 +186,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ approved_by: approvedBy, approval_note: "Rejected in dashboard" }),
     }),
+  runSimulation: (scenario: string) =>
+    fetchJson<{ scenario: string; anomaly_detected: boolean }>(`/api/v1/simulations/${scenario}`, {
+      method: "POST",
+    }),
 };
