@@ -1,0 +1,26 @@
+[
+  {
+    "question": "What tools does SentinelAI use for metrics and tracing?",
+    "answer": "SentinelAI uses Prometheus for numerical metrics and OpenTelemetry exported to LangSmith for distributed tracing.",
+    "contexts": [
+      "SentinelAI combines Prometheus metrics, OpenTelemetry distributed tracing, LangSmith chain tracing, and structured JSON logs stored in PostgreSQL."
+    ],
+    "ground_truth": "SentinelAI uses Prometheus for metrics and OpenTelemetry with LangSmith for tracing."
+  },
+  {
+    "question": "How does SentinelAI detect anomalies in RAG telemetry?",
+    "answer": "SentinelAI uses Scikit-learn Isolation Forest alongside statistical baseline thresholds to detect anomalies.",
+    "contexts": [
+      "Anomaly detection is performed using Scikit-learn Isolation Forest alongside statistical baselines."
+    ],
+    "ground_truth": "Anomaly detection uses Scikit-learn Isolation Forest and statistical baselines."
+  },
+  {
+    "question": "Are production configuration changes applied automatically after an investigation?",
+    "answer": "No, remediation recommendations require human approval before any configuration change is applied to production.",
+    "contexts": [
+      "Remediation recommendations require human approval before any configuration change is applied to production, and every proposed fix is verified using RAGAS regression evaluations."
+    ],
+    "ground_truth": "No, human approval is required before applying changes to production."
+  }
+]

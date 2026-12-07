@@ -5,6 +5,10 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
+from app.api.routes_anomalies import router as anomalies_router
+from app.api.routes_evaluations import router as evaluations_router
+from app.api.routes_investigations import router as investigations_router
+from app.api.routes_monitoring import router as monitoring_router
 from app.api.routes_rag import router as rag_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger, request_id_ctx
@@ -69,6 +73,10 @@ async def request_id_middleware(request: Request, call_next):
 FastAPIInstrumentor.instrument_app(app)
 
 app.include_router(rag_router)
+app.include_router(monitoring_router)
+app.include_router(anomalies_router)
+app.include_router(evaluations_router)
+app.include_router(investigations_router)
 
 
 @app.get("/health")

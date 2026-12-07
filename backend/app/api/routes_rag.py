@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.models import RequestTelemetry
 from app.db.session import get_db
 from app.observability.tracing import get_recent_spans
+from app.rag.embeddings import EmbeddingProvider, get_embedding_provider
 from app.rag.ingestion import ingest_document
 from app.rag.pipeline import RAGPipeline
 from app.rag.vectorstore import ChromaVectorStore
@@ -42,6 +43,7 @@ def ingest_endpoint(
     payload: IngestRequest,
     db: Session = Depends(get_db),
     vectorstore: ChromaVectorStore = Depends(get_vectorstore),
+    embedding_provider: EmbeddingProvider = Depends(get_embedding_provider),
 ):
     """Ingest and index a document into Chroma."""
     return ingest_document(
@@ -49,6 +51,7 @@ def ingest_endpoint(
         content=payload.content,
         db=db,
         vectorstore=vectorstore,
+        embedding_provider=embedding_provider,
         chunk_size=payload.chunk_size,
         chunk_overlap=payload.chunk_overlap,
     )

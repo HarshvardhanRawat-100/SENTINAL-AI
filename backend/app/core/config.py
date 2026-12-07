@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     otel_export_to_langsmith: bool = True
     otel_console_export: bool = False
 
+    # Prometheus
+    prometheus_url: str = "http://localhost:9090"
+
     @staticmethod
     def _clean_key(value: str) -> str:
         key = value.strip()

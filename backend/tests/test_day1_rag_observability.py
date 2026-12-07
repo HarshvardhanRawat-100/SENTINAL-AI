@@ -11,7 +11,7 @@ from app.api.routes_rag import get_rag_pipeline, get_vectorstore
 from app.db.models import Base
 from app.db.session import get_db
 from app.main import app
-from app.rag.embeddings import DeterministicHashEmbeddings
+from app.rag.embeddings import DeterministicHashEmbeddings, get_embedding_provider
 from app.rag.pipeline import FallbackLocalLLMProvider, RAGPipeline
 from app.rag.vectorstore import ChromaVectorStore
 
@@ -52,6 +52,7 @@ def test_client(tmp_path: Path):
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_vectorstore] = override_get_vectorstore
+    app.dependency_overrides[get_embedding_provider] = lambda: embedder
     app.dependency_overrides[get_rag_pipeline] = override_get_pipeline
 
     with TestClient(app) as client:

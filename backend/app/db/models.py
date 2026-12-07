@@ -58,3 +58,123 @@ class IngestionRecord(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+class AnomalyRecord(Base):
+    """Stores detected anomalies from Isolation Forest and statistical baselines."""
+
+    __tablename__ = "anomaly_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    request_id: Mapped[str] = mapped_column(String(64), index=True)
+    detector: Mapped[str] = mapped_column(String(64), index=True)  # isolation_forest | statistical_baseline
+    is_anomaly: Mapped[bool] = mapped_column(default=False, index=True)
+    anomaly_score: Mapped[float] = mapped_column(Float, default=0.0)
+    severity: Mapped[str] = mapped_column(String(32), default="low", index=True)
+    reasons: Mapped[list[str]] = mapped_column(JSON, default=list)
+    features: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+
+
+class EvaluationResult(Base):
+    """Stores RAGAS evaluation runs and per-metric scores."""
+
+    __tablename__ = "evaluation_results"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    dataset_name: Mapped[str] = mapped_column(String(128), default="baseline")
+    sample_count: Mapped[int] = mapped_column(Integer, default=0)
+    faithfulness: Mapped[float] = mapped_column(Float, default=0.0)
+    answer_relevancy: Mapped[float] = mapped_column(Float, default=0.0)
+    context_precision: Mapped[float] = mapped_column(Float, default=0.0)
+    context_recall: Mapped[float] = mapped_column(Float, default=0.0)
+    evaluator_mode: Mapped[str] = mapped_column(String(32), default="ragas")
+    details: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+
+
+class ReliabilitySnapshot(Base):
+    """Stores historical custom reliability score calculations."""
+
+    __tablename__ = "reliability_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    score: Mapped[float] = mapped_column(Float, default=100.0)
+    error_rate: Mapped[float] = mapped_column(Float, default=0.0)
+    avg_latency_ms: Mapped[float] = mapped_column(Float, default=0.0)
+    avg_retrieval_score: Mapped[float] = mapped_column(Float, default=0.0)
+    faithfulness: Mapped[float] = mapped_column(Float, default=0.0)
+    window_size: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+
+
+class DeploymentEvent(Base):
+    """Tracks configuration, model, or index deployment changes."""
+
+    __tablename__ = "deployment_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    deployment_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    component: Mapped[str] = mapped_column(String(64), index=True)  # embedding | retrieval | llm | index
+    change_summary: Mapped[str] = mapped_column(Text)
+    config_before: Mapped[dict] = mapped_column(JSON, default=dict)
+    config_after: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+
+
+class Incident(Base):
+    """Stores investigated incidents, thread IDs, and evidence-backed root-cause reports."""
+
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    thread_id: Mapped[str] = mapped_column(String(64), index=True)
+    trigger_request_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    title: Mapped[str] = mapped_column(String(256))
+    severity: Mapped[str] = mapped_column(String(32), default="high", index=True)
+    status: Mapped[str] = mapped_column(String(32), default="open", index=True)
+    anomaly_summary: Mapped[str] = mapped_column(Text, default="")
+    evidence: Mapped[dict] = mapped_column(JSON, default=dict)
+    root_cause_report: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+
+
+class InvestigationHypothesis(Base):
+    """Stores competing root-cause hypotheses and their classification."""
+
+    __tablename__ = "investigation_hypotheses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[str] = mapped_column(String(64), index=True)
+    hypothesis_id: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(256))
+    category: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32))  # supported | unsupported | inconclusive
+    evidence_summary: Mapped[str] = mapped_column(Text, default="")
+    reasoning: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+    )
